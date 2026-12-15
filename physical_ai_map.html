@@ -1,0 +1,1650 @@
+<!doctype html>
+<html lang="de">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Physical AI Schweiz</title>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font: 14px system-ui;
+      color: #203747;
+      background: #f5f7f8;
+    }
+    header {
+      padding: 24px 28px 12px;
+      background: white;
+    }
+    h1 {
+      margin: 0;
+      font-size: 26px;
+    }
+    small {
+      color: #60717d;
+    }
+    #legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 28px;
+      background: white;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      border: 1px solid #ccd5da;
+      border-radius: 7px;
+      background: white;
+      padding: 8px;
+      cursor: pointer;
+    }
+    button.off {
+      opacity: 0.4;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 12px;
+      padding: 12px;
+    }
+    #map {
+      position: relative;
+      background: #edf2f3;
+      border: 1px solid #d4dfe2;
+      border-radius: 12px;
+      overflow: hidden;
+      min-height: 540px;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 540px;
+      touch-action: none;
+    }
+    aside {
+      background: white;
+      border-radius: 12px;
+      padding: 14px;
+      min-width: 0;
+    }
+    #list {
+      max-height: 66vh;
+      overflow: auto;
+    }
+    .entry {
+      display: flex;
+      gap: 9px;
+      align-items: center;
+      padding: 9px 4px;
+      border-bottom: 1px solid #edf0f2;
+      cursor: pointer;
+    }
+    .entry.selected {
+      background: #e5f2fa;
+      box-shadow: inset 3px 0 #0075bf;
+    }
+    .entry.muted {
+      color: #75828b;
+    }
+    .entry:hover {
+      background: #edf3f5;
+    }
+    .dot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 29px;
+      height: 29px;
+      border-radius: 50%;
+      color: white;
+      font-size: 11px;
+    }
+    #tip {
+      position: absolute;
+      z-index: 4;
+      background: white;
+      border: 1px solid #ccd5da;
+      box-shadow: 0 5px 20px #20374730;
+      border-radius: 9px;
+      padding: 14px;
+      width: 260px;
+      overflow-wrap: anywhere;
+    }
+    #tip[hidden] {
+      display: none;
+    }
+    #tools {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 3;
+      display: flex;
+      gap: 5px;
+    }
+    #status {
+      position: absolute;
+      bottom: 8px;
+      left: 12px;
+      background: #ffffffdf;
+      padding: 5px;
+      font-size: 11px;
+      pointer-events: none;
+    }
+    #search {
+      width: 100%;
+      margin-bottom: 8px;
+    }
+    #canton {
+      width: 100%;
+      margin-bottom: 8px;
+    }
+    a {
+      color: #17618b;
+    }
+    footer {
+      padding: 0 24px 18px;
+      color: #60717d;
+      font-size: 12px;
+    }
+    @media (max-width: 780px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      #list {
+        max-height: 400px;
+      }
+      #map,
+      svg {
+        min-height: 420px;
+      }
+    }
+  </style>
+  <header>
+    <h1>Physical AI – Akteurslandschaft Schweiz</h1>
+    <small>101 Akteure · Stand: Dezember 2026</small>
+  </header>
+  <div id="legend"></div>
+  <main>
+    <section id="map">
+      <div id="tools">
+        <button id="plus">+</button><button id="minus">−</button
+        ><button id="reset">Reset</button><button id="export">SVG</button>
+      </div>
+      <svg
+        id="svg"
+        viewBox="0 0 960 650"
+        aria-label="Schweizer Akteurskarte"
+      ></svg>
+      <div id="tip" hidden></div>
+      <div id="status">Kartendaten werden geladen …</div>
+    </section>
+    <aside>
+      <input id="search" placeholder="Name, Ort oder Nummer suchen" /><select
+        id="canton"
+      >
+        <option value="">Alle Kantone</option></select
+      ><button id="all">Alle Orte</button>
+      <button id="csv">CSV exportieren</button>
+      <h3 id="count"></h3>
+      <div id="list"></div>
+    </aside>
+  </main>
+  <footer>
+    Geometrien: BFS, GEOSTAT / Swiss Maps (2021, nicht-kommerzielle Nutzung).
+    Akteursdaten: bereitgestellte CSV. Koordinaten: geschätzte Ortszentren,
+    keine Firmenadressen. Internetverbindung für Bibliotheken und Geometrien
+    erforderlich.
+  </footer>
+  <script>
+    const actors = [
+      {
+        Nr: 1,
+        "Akteure (Name)": "EPFL / Robotics Center / Swiss AI Initiative",
+        Ort: "Lausanne",
+        Typ: "Hochschulen und Grundlagenforschung",
+        URL: "https://epfl.ch",
+        Latitude: 46.5197,
+        Longitude: 6.6323,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 2,
+        "Akteure (Name)": "ETH Zürich / RobotX / IRIS",
+        Ort: "Zürich",
+        Typ: "Hochschulen und Grundlagenforschung",
+        URL: "https://robotx.ethz.ch",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 3,
+        "Akteure (Name)": "Universität Basel / BIROMED",
+        Ort: "Basel",
+        Typ: "Hochschulen und Grundlagenforschung",
+        URL: "https://unibas.ch",
+        Latitude: 47.5596,
+        Longitude: 7.5886,
+        Kanton: "BS",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 4,
+        "Akteure (Name)": "Universität Zürich / RPG",
+        Ort: "Zürich",
+        Typ: "Hochschulen und Grundlagenforschung",
+        URL: "https://rpg.ifi.uzh.ch",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 5,
+        "Akteure (Name)": "BFH – Technik und Informatik",
+        Ort: "Biel",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://bfh.ch",
+        Latitude: 47.1368,
+        Longitude: 7.2468,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 6,
+        "Akteure (Name)": "CSEM",
+        Ort: "Neuchâtel",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://csem.ch",
+        Latitude: 46.992,
+        Longitude: 6.9293,
+        Kanton: "NE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 7,
+        "Akteure (Name)": "Defense Technology Institute (DTI)",
+        Ort: "Dübendorf",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "",
+        Latitude: 47.397,
+        Longitude: 8.618,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 8,
+        "Akteure (Name)": "Empa",
+        Ort: "Dübendorf",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://empa.ch",
+        Latitude: 47.397,
+        Longitude: 8.618,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 9,
+        "Akteure (Name)": "HEIA-FR",
+        Ort: "Fribourg",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://heia-fr.ch",
+        Latitude: 46.8065,
+        Longitude: 7.1619,
+        Kanton: "FR",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 10,
+        "Akteure (Name)": "HEIG-VD",
+        Ort: "Yverdon",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://heig-vd.ch",
+        Latitude: 46.7785,
+        Longitude: 6.6412,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 11,
+        "Akteure (Name)": "HEPIA",
+        Ort: "Genève",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://hesge.ch/hepia",
+        Latitude: 46.2044,
+        Longitude: 6.1432,
+        Kanton: "GE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 12,
+        "Akteure (Name)": "HES-SO Valais-Wallis",
+        Ort: "Sion",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://hevs.ch",
+        Latitude: 46.233,
+        Longitude: 7.36,
+        Kanton: "VS",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 13,
+        "Akteure (Name)": "HSLU",
+        Ort: "Horw",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://hslu.ch",
+        Latitude: 47.016,
+        Longitude: 8.309,
+        Kanton: "LU",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 14,
+        "Akteure (Name)": "Idiap Research Institute",
+        Ort: "Martigny",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://idiap.ch",
+        Latitude: 46.102,
+        Longitude: 7.073,
+        Kanton: "VS",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 15,
+        "Akteure (Name)": "inspire AG",
+        Ort: "Zürich",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://inspire.ch",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 16,
+        "Akteure (Name)": "Nestlé DeepTech Center",
+        Ort: "Orbe",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://nestle.com",
+        Latitude: 46.725,
+        Longitude: 6.532,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 17,
+        "Akteure (Name)": "OST Robotics",
+        Ort: "Buchs SG",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://ost.ch",
+        Latitude: 47.167,
+        Longitude: 9.477,
+        Kanton: "SG",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 18,
+        "Akteure (Name)": "RAI Institute Zürich",
+        Ort: "Zürich",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://rai-inst.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 19,
+        "Akteure (Name)": "SUPSI / IDSIA",
+        Ort: "Lugano",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://idsia.ch",
+        Latitude: 46.0037,
+        Longitude: 8.9511,
+        Kanton: "TI",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 20,
+        "Akteure (Name)": "Swiss Cobotics Competence Center",
+        Ort: "Biel",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://s3c.ch",
+        Latitude: 47.1368,
+        Longitude: 7.2468,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 21,
+        "Akteure (Name)": "ZHAW",
+        Ort: "Winterthur",
+        Typ: "Angewandte Forschung und Technologietransfer",
+        URL: "https://zhaw.ch",
+        Latitude: 47.499,
+        Longitude: 8.724,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 22,
+        "Akteure (Name)": "ANYbotics",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://anybotics.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 23,
+        "Akteure (Name)": "Ascento",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://ascento.ai",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 24,
+        "Akteure (Name)": "Asyril",
+        Ort: "Villaz",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://asyril.com",
+        Latitude: 46.718,
+        Longitude: 6.958,
+        Kanton: "FR",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 25,
+        "Akteure (Name)": "Binabik",
+        Ort: "Winterthur",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://binabik.ai",
+        Latitude: 47.499,
+        Longitude: 8.724,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 26,
+        "Akteure (Name)": "BlueBotics",
+        Ort: "St-Sulpice",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://bluebotics.com",
+        Latitude: 46.51,
+        Longitude: 6.56,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 27,
+        "Akteure (Name)": "Bota Systems",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://botasys.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 28,
+        "Akteure (Name)": "Bubble Robotics",
+        Ort: "Dübendorf",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "",
+        Latitude: 47.397,
+        Longitude: 8.618,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 29,
+        "Akteure (Name)": "ClearSpace",
+        Ort: "Renens",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://clearspace.today",
+        Latitude: 46.537,
+        Longitude: 6.588,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 30,
+        "Akteure (Name)": "Coppelia Robotics",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://coppeliarobotics.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 31,
+        "Akteure (Name)": "coprod",
+        Ort: "Prilly",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://coprod.co",
+        Latitude: 46.536,
+        Longitude: 6.604,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 32,
+        "Akteure (Name)": "Cyberbotics",
+        Ort: "Gollion",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://cyberbotics.com",
+        Latitude: 46.585,
+        Longitude: 6.509,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 33,
+        "Akteure (Name)": "Distalmotion",
+        Ort: "Epalinges",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://distalmotion.com",
+        Latitude: 46.548,
+        Longitude: 6.669,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 34,
+        "Akteure (Name)": "Ecorobotix",
+        Ort: "Yverdon",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://ecorobotix.com",
+        Latitude: 46.7785,
+        Longitude: 6.6412,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 35,
+        "Akteure (Name)": "Embodied AI",
+        Ort: "Lausanne",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://embodiedai.ch",
+        Latitude: 46.5197,
+        Longitude: 6.6323,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 36,
+        "Akteure (Name)": "Embotech",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://embotech.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 37,
+        "Akteure (Name)": "Enact Intelligence",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 38,
+        "Akteure (Name)": "F&P Robotics",
+        Ort: "Glattbrugg",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://fp-robotics.com",
+        Latitude: 47.431,
+        Longitude: 8.562,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 39,
+        "Akteure (Name)": "Flexion Robotics",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 40,
+        "Akteure (Name)": "Flink Robotics",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 41,
+        "Akteure (Name)": "Floating Robotics",
+        Ort: "Schlieren",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://floatingrobotics.com",
+        Latitude: 47.398,
+        Longitude: 8.448,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 42,
+        "Akteure (Name)": "Flyability",
+        Ort: "Paudex",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://flyability.com",
+        Latitude: 46.506,
+        Longitude: 6.674,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 43,
+        "Akteure (Name)": "Flybotix",
+        Ort: "Lausanne",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://flybotix.com",
+        Latitude: 46.5197,
+        Longitude: 6.6323,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 44,
+        "Akteure (Name)": "Force Dimension",
+        Ort: "Nyon",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://forcedimension.com",
+        Latitude: 46.383,
+        Longitude: 6.239,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 45,
+        "Akteure (Name)": "Gravis Robotics",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://gravisrobotics.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 46,
+        "Akteure (Name)": "Hydromea",
+        Ort: "Renens",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://hydromea.com",
+        Latitude: 46.537,
+        Longitude: 6.588,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 47,
+        "Akteure (Name)": "Isochronic",
+        Ort: "Denges",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://isochronic.com",
+        Latitude: 46.525,
+        Longitude: 6.539,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 48,
+        "Akteure (Name)": "MESH",
+        Ort: "Birr",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://mesh.ch",
+        Latitude: 47.434,
+        Longitude: 8.208,
+        Kanton: "AG",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 49,
+        "Akteure (Name)": "mimic robotics",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://mimicrobotics.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 50,
+        "Akteure (Name)": "Quarero",
+        Ort: "Zug",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "",
+        Latitude: 47.166,
+        Longitude: 8.515,
+        Kanton: "ZG",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 51,
+        "Akteure (Name)": "RIVR",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://rivr.ai",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 52,
+        "Akteure (Name)": "RoBoa",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 53,
+        "Akteure (Name)": "Sevensense Robotics",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://sevensense.ai",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 54,
+        "Akteure (Name)": "Tethys Robotics",
+        Ort: "Schlieren",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://tethys-robotics.ch",
+        Latitude: 47.398,
+        Longitude: 8.448,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 55,
+        "Akteure (Name)": "Verity",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://verity.net",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 56,
+        "Akteure (Name)": "Voliro",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://voliro.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 57,
+        "Akteure (Name)": "Wingtra",
+        Ort: "Zürich",
+        Typ: "Start-ups / Scale-ups / KMU",
+        URL: "https://wingtra.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 58,
+        "Akteure (Name)": "ABB Robotics",
+        Ort: "Baden",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://abb.com/robotics",
+        Latitude: 47.473,
+        Longitude: 8.306,
+        Kanton: "AG",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 59,
+        "Akteure (Name)": "Chemspeed (Bruker)",
+        Ort: "Füllinsdorf",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://chemspeed.com",
+        Latitude: 47.506,
+        Longitude: 7.732,
+        Kanton: "BL",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 60,
+        "Akteure (Name)": "Ferag",
+        Ort: "Hinwil",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://ferag.com",
+        Latitude: 47.303,
+        Longitude: 8.843,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 61,
+        "Akteure (Name)": "Güdel Group",
+        Ort: "Langenthal",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://gudel.com",
+        Latitude: 47.215,
+        Longitude: 7.789,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 62,
+        "Akteure (Name)": "Hamilton Bonaduz",
+        Ort: "Bonaduz",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://hamiltoncompany.com",
+        Latitude: 46.811,
+        Longitude: 9.398,
+        Kanton: "GR",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 63,
+        "Akteure (Name)": "Hexagon Robotics",
+        Ort: "Zürich",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://hexagon.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 64,
+        "Akteure (Name)": "IMA Automation",
+        Ort: "La Chaux-de-Fonds",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://ima.it",
+        Latitude: 47.103,
+        Longitude: 6.826,
+        Kanton: "NE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 65,
+        "Akteure (Name)": "Mikron Automation",
+        Ort: "Boudry",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://mikron.com",
+        Latitude: 46.95,
+        Longitude: 6.84,
+        Kanton: "NE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 66,
+        "Akteure (Name)": "Muller Technology",
+        Ort: "Conthey",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://muller-technology.com",
+        Latitude: 46.224,
+        Longitude: 7.304,
+        Kanton: "VS",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 67,
+        "Akteure (Name)": "Stäubli Robotics",
+        Ort: "Horgen",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://staubli.com",
+        Latitude: 47.26,
+        Longitude: 8.597,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 68,
+        "Akteure (Name)": "Swisslog",
+        Ort: "Buchs AG",
+        Typ: "Industrie und Systemintegration",
+        URL: "https://swisslog.com",
+        Latitude: 47.393,
+        Longitude: 8.08,
+        Kanton: "AG",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 69,
+        "Akteure (Name)": "Baumer",
+        Ort: "Frauenfeld",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://baumer.com",
+        Latitude: 47.558,
+        Longitude: 8.898,
+        Kanton: "TG",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 70,
+        "Akteure (Name)": "CEDES",
+        Ort: "Landquart",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://cedes.com",
+        Latitude: 46.967,
+        Longitude: 9.56,
+        Kanton: "GR",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 71,
+        "Akteure (Name)": "Duatic",
+        Ort: "Dietlikon",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "",
+        Latitude: 47.42,
+        Longitude: 8.62,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 72,
+        "Akteure (Name)": "Eichenberger Gewinde",
+        Ort: "Burg AG",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://eichenberger.com",
+        Latitude: 47.235,
+        Longitude: 8.179,
+        Kanton: "AG",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 73,
+        "Akteure (Name)": "ESPROS Photonics",
+        Ort: "Sargans",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://espros.com",
+        Latitude: 47.048,
+        Longitude: 9.44,
+        Kanton: "SG",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 74,
+        "Akteure (Name)": "FAULHABER SA",
+        Ort: "Grenchen",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://faulhaber.com",
+        Latitude: 47.193,
+        Longitude: 7.396,
+        Kanton: "SO",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 75,
+        "Akteure (Name)": "Fischer Connectors",
+        Ort: "Saint-Prex",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://fischerconnectors.com",
+        Latitude: 46.48,
+        Longitude: 6.46,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 76,
+        "Akteure (Name)": "JESA",
+        Ort: "Villars-sur-Glâne",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://jesa.com",
+        Latitude: 46.79,
+        Longitude: 7.12,
+        Kanton: "FR",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 77,
+        "Akteure (Name)": "Johnson Electric",
+        Ort: "Murten",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://johnsonelectric.com",
+        Latitude: 46.929,
+        Longitude: 7.117,
+        Kanton: "FR",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 78,
+        "Akteure (Name)": "Kistler",
+        Ort: "Winterthur",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://kistler.com",
+        Latitude: 47.499,
+        Longitude: 8.724,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 79,
+        "Akteure (Name)": "Leica Geosystems",
+        Ort: "Heerbrugg",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://leica-geosystems.com",
+        Latitude: 47.41,
+        Longitude: 9.63,
+        Kanton: "SG",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 80,
+        "Akteure (Name)": "LEMO",
+        Ort: "Ecublens",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://lemo.com",
+        Latitude: 46.528,
+        Longitude: 6.562,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 81,
+        "Akteure (Name)": "maxon",
+        Ort: "Sachseln",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://maxongroup.com",
+        Latitude: 46.867,
+        Longitude: 8.239,
+        Kanton: "OW",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 82,
+        "Akteure (Name)": "MPS Micro Precision Systems",
+        Ort: "Biel",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://mpsag.com",
+        Latitude: 47.1368,
+        Longitude: 7.2468,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 83,
+        "Akteure (Name)": "Preci-Dip",
+        Ort: "Delémont",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://preci-dip.com",
+        Latitude: 47.365,
+        Longitude: 7.345,
+        Kanton: "JU",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 84,
+        "Akteure (Name)": "Sensirion",
+        Ort: "Stäfa",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://sensirion.com",
+        Latitude: 47.24,
+        Longitude: 8.73,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 85,
+        "Akteure (Name)": "Sonceboz",
+        Ort: "Sonceboz",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://sonceboz.com",
+        Latitude: 47.195,
+        Longitude: 7.177,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 86,
+        "Akteure (Name)": "Swiss National Supercomputing Centre (CSCS)",
+        Ort: "Lugano",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://cscs.ch",
+        Latitude: 46.0037,
+        Longitude: 8.9511,
+        Kanton: "TI",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 87,
+        "Akteure (Name)": "SynSense",
+        Ort: "Zürich",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://synsense.ai",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 88,
+        "Akteure (Name)": "u-blox",
+        Ort: "Thalwil",
+        Typ: "Schlüsseltechnologien und Komponenten",
+        URL: "https://u-blox.com",
+        Latitude: 47.29,
+        Longitude: 8.565,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 89,
+        "Akteure (Name)": "armasuisse Science and Technology",
+        Ort: "Thun",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://armasuisse.ch",
+        Latitude: 46.758,
+        Longitude: 7.629,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 90,
+        "Akteure (Name)": "ASINOV / Fondation Inartis",
+        Ort: "Renens",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://asinov.ch",
+        Latitude: 46.537,
+        Longitude: 6.588,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 91,
+        "Akteure (Name)": "Innosuisse",
+        Ort: "Bern",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://innosuisse.ch",
+        Latitude: 46.948,
+        Longitude: 7.447,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 92,
+        "Akteure (Name)": "SATW",
+        Ort: "Zürich",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://satw.ch",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 93,
+        "Akteure (Name)": "SBFI",
+        Ort: "Bern",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://sbfi.admin.ch",
+        Latitude: 46.948,
+        Longitude: 7.447,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 94,
+        "Akteure (Name)": "SECO",
+        Ort: "Bern",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://seco.admin.ch",
+        Latitude: 46.948,
+        Longitude: 7.447,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 95,
+        "Akteure (Name)": "SNF",
+        Ort: "Bern",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://snf.ch",
+        Latitude: 46.948,
+        Longitude: 7.447,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 96,
+        "Akteure (Name)": "Swiss Aeropole",
+        Ort: "Payerne",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://swissaeropole.com",
+        Latitude: 46.82,
+        Longitude: 6.94,
+        Kanton: "VD",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 97,
+        "Akteure (Name)": "Swiss Quantum Initiative",
+        Ort: "Bern",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://swissquantum.ch",
+        Latitude: 46.948,
+        Longitude: 7.447,
+        Kanton: "BE",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 98,
+        "Akteure (Name)": "Swiss Robotics Association",
+        Ort: "Zürich",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://swiss-robotics.org",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 99,
+        "Akteure (Name)": "Swissmem",
+        Ort: "Zürich",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://swissmem.ch",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 100,
+        "Akteure (Name)": "Switzerland Global Enterprise",
+        Ort: "Zürich",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://s-ge.com",
+        Latitude: 47.3769,
+        Longitude: 8.5417,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+      {
+        Nr: 101,
+        "Akteure (Name)": "Switzerland Innovation Park Zurich",
+        Ort: "Dübendorf",
+        Typ: "Institutionelle Akteure, Förderung und Vernetzung",
+        URL: "https://switzerland-innovation.com/zurich",
+        Latitude: 47.397,
+        Longitude: 8.618,
+        Kanton: "ZH",
+        Geo_Accuracy: "Ortszentrum, geschätzt",
+      },
+    ];
+    if (!window.d3) {
+      document.getElementById("status").textContent =
+        "D3 konnte nicht geladen werden. Internetverbindung prüfen.";
+      throw Error("D3 fehlt");
+    }
+    const types = [...new Set(actors.map((a) => a.Typ))],
+      colors = [
+        "#163E91",
+        "#68C9FB",
+        "#02AFA9",
+        "#0075BF",
+        "#006B70",
+        "#788DA8",
+      ],
+      color = (a) => colors[types.indexOf(a.Typ)],
+      active = new Set(types);
+    let city = null,
+      pinned = null,
+      transform = d3.zoomIdentity,
+      visible = [];
+    const svg = d3.select("#svg"),
+      base = svg.append("g"),
+      marks = svg.append("g"),
+      links = svg.append("g"),
+      foreground = svg.append("g"),
+      tip = document.querySelector("#tip"),
+      map = document.querySelector("#map");
+    const projection = d3
+        .geoMercator()
+        .center([8.23, 46.8])
+        .scale(8500)
+        .translate([480, 325]),
+      path = d3.geoPath(projection);
+    const zoom = d3
+      .zoom()
+      .scaleExtent([1, 12])
+      .on("zoom", (e) => {
+        transform = e.transform;
+        base.attr("transform", transform);
+        draw();
+        if (pinned) show(pinned, true);
+      });
+    svg.call(zoom).on("dblclick.zoom", null);
+    svg.on("click", () => {
+      pinned = null;
+      tip.hidden = true;
+      city = null;
+      render();
+    });
+    function esc(s) {
+      return String(s ?? "").replace(
+        /[&<>"']/g,
+        (c) =>
+          ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          })[c],
+      );
+    }
+    function show(a, fix = false) {
+      if (pinned && !fix) return;
+      tip.innerHTML = `<small>${esc(a.Ort)} · ${a.Kanton}${fix ? " · Fixiert" : ""}</small><h3 style="margin:7px 0">${esc(a["Akteure (Name)"])}</h3><div style="color:${color(a)}">${esc(a.Typ)}</div><p>${/^https?:\/\//.test(a.URL) ? `<a href="${esc(a.URL)}" target="_blank" rel="noopener noreferrer">${esc(a.URL)}</a>` : "Keine URL hinterlegt"}</p>`;
+      tip.hidden = false;
+      const el = document.querySelector('[data-id="' + a.Nr + '"]');
+      const b = el?.getBoundingClientRect(),
+        m = map.getBoundingClientRect();
+      tip.style.left =
+        Math.max(5, Math.min(m.width - 270, b ? b.right - m.left + 8 : 20)) +
+        "px";
+      tip.style.top =
+        Math.max(
+          45,
+          Math.min(m.height - tip.offsetHeight - 8, b ? b.top - m.top : 60),
+        ) + "px";
+    }
+    const muted = "#c5cdd2",
+      isMuted = (a) =>
+        pinned ? pinned.Nr !== a.Nr : city ? a.Ort !== city : false;
+    function pick(a) {
+      pinned = a;
+      city = a.Ort;
+      render();
+      show(a, true);
+    }
+    function draw() {
+      marks.selectAll("*").remove();
+      links.selectAll("*").remove();
+      foreground.selectAll("*").remove();
+      const groups = d3.group(visible, (a) => a.Ort);
+      for (const [name, items] of groups) {
+        const p = transform.apply(
+          projection([items[0].Longitude, items[0].Latitude]),
+        );
+        const g = (city === name ? foreground : marks)
+          .append("g")
+          .attr("data-city", name)
+          .attr("transform", `translate(${p})`);
+        if (items.length > 1 && city !== name) {
+          const r = Math.min(24, 12 + Math.sqrt(items.length) * 2);
+          const pie = d3
+            .pie()
+            .sort(null)
+            .value((t) => items.filter((a) => a.Typ === t).length)(types);
+          g.selectAll("path")
+            .data(pie.filter((d) => d.value))
+            .join("path")
+            .attr(
+              "d",
+              d3
+                .arc()
+                .innerRadius(r * 0.55)
+                .outerRadius(r),
+            )
+            .attr("fill", (d) =>
+              city && city !== name ? muted : colors[types.indexOf(d.data)],
+            )
+            .attr("stroke", "white");
+          g.append("circle")
+            .attr("r", r * 0.55)
+            .attr("fill", "white");
+          g.append("text")
+            .attr("text-anchor", "middle")
+            .attr("dy", ".35em")
+            .attr("font-size", 11)
+            .text(items.length);
+          g.attr("cursor", "pointer").on("click", (e) => {
+            e.stopPropagation();
+            city = name;
+            pinned = null;
+            tip.hidden = true;
+            render();
+          });
+          g.append("title").text(name + " · " + items.length + " Akteure");
+        } else {
+          items.forEach((a, i) => {
+            let dx = 0,
+              dy = 0;
+            if (items.length > 1) {
+              const ring = i < 12 ? 0 : 1,
+                j = ring ? i - 12 : i,
+                n = ring ? items.length - 12 : Math.min(12, items.length),
+                r = ring ? 88 : 48;
+              dx = r * Math.cos((j * 2 * Math.PI) / n - Math.PI / 2);
+              dy = r * Math.sin((j * 2 * Math.PI) / n - Math.PI / 2);
+              links
+                .append("line")
+                .attr("x1", p[0])
+                .attr("y1", p[1])
+                .attr("x2", p[0] + dx)
+                .attr("y2", p[1] + dy)
+                .attr("stroke", "#84969f");
+            }
+            const m = g
+              .append("g")
+              .attr("data-id", a.Nr)
+              .attr("transform", `translate(${dx},${dy})`)
+              .attr("cursor", "pointer")
+              .on("mouseenter", () => show(a))
+              .on("mouseleave", () => {
+                if (!pinned) tip.hidden = true;
+              })
+              .on("click", (e) => {
+                e.stopPropagation();
+                pick(a);
+              });
+            m.append("circle")
+              .attr("r", 9)
+              .attr("fill", isMuted(a) ? muted : color(a))
+              .attr("stroke", pinned?.Nr === a.Nr ? "#172d40" : "white")
+              .attr("stroke-width", 2);
+          });
+        }
+      }
+      // Draw the active locality above all other localities, then the pinned actor above its neighbours.
+      // Active locality is drawn in the foreground layer, above links.
+      if (pinned) {
+        foreground
+          .selectAll("g[data-id]")
+          .filter(function () {
+            return this.getAttribute("data-id") === String(pinned.Nr);
+          })
+          .raise();
+      }
+    }
+    function render() {
+      const q = document.querySelector("#search").value.toLowerCase(),
+        kt = document.querySelector("#canton").value;
+      visible = actors.filter(
+        (a) =>
+          active.has(a.Typ) &&
+          (!kt || a.Kanton === kt) &&
+          (!q ||
+            [a.Nr, a.Ort, a["Akteure (Name)"]].some((v) =>
+              String(v).toLowerCase().includes(q),
+            )),
+      );
+      if (pinned && (!visible.includes(pinned) || city !== pinned.Ort)) {
+        pinned = null;
+        tip.hidden = true;
+      }
+      draw();
+      const rows = visible.filter((a) => !city || a.Ort === city);
+      document.querySelector("#count").textContent =
+        `${rows.length} Akteure${city ? " · " + city : ""} / ${visible.length} sichtbar`;
+      d3.select("#list")
+        .selectAll("div.entry")
+        .data(rows, (a) => a.Nr)
+        .join("div")
+        .attr(
+          "class",
+          (a) =>
+            "entry" +
+            (pinned?.Nr === a.Nr ? " selected" : "") +
+            (isMuted(a) ? " muted" : ""),
+        )
+        .html(
+          (a) =>
+            `<span class="dot" style="background:${isMuted(a) ? muted : color(a)}"></span><div><b>${esc(a["Akteure (Name)"])}</b><br><small>${esc(a.Ort)} · ${esc(a.Typ)}</small></div>`,
+        )
+        .on("click", (e, a) => pick(a))
+        .on("mouseenter", (e, a) => {
+          if (!pinned && document.querySelector('[data-id="' + a.Nr + '"]'))
+            show(a);
+        })
+        .on("mouseleave", () => {
+          if (!pinned) tip.hidden = true;
+        });
+    }
+    d3.select("#legend")
+      .selectAll("button")
+      .data(types)
+      .join("button")
+      .style("border-left", (t, i) => "6px solid " + colors[i])
+      .text((t) => t)
+      .on("click", function (e, t) {
+        active.has(t) ? active.delete(t) : active.add(t);
+        this.classList.toggle("off", !active.has(t));
+        render();
+      });
+    for (const k of [...new Set(actors.map((a) => a.Kanton))].sort())
+      document.querySelector("#canton").add(new Option(k, k));
+    for (const id of ["search", "canton"])
+      document.getElementById(id).addEventListener("input", () => {
+        city = null;
+        render();
+      });
+    document.querySelector("#all").onclick = () => {
+      city = null;
+      pinned = null;
+      tip.hidden = true;
+      render();
+    };
+    document.querySelector("#plus").onclick = () =>
+      svg.transition().call(zoom.scaleBy, 1.5);
+    document.querySelector("#minus").onclick = () =>
+      svg.transition().call(zoom.scaleBy, 1 / 1.5);
+    document.querySelector("#reset").onclick = () => {
+      city = null;
+      pinned = null;
+      tip.hidden = true;
+      svg.call(zoom.transform, d3.zoomIdentity);
+      render();
+    };
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        city = null;
+        pinned = null;
+        tip.hidden = true;
+        render();
+      }
+    });
+    function save(data, name, type) {
+      const u = URL.createObjectURL(new Blob([data], { type })),
+        a = document.createElement("a");
+      a.href = u;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(u), 1000);
+    }
+    document.querySelector("#csv").onclick = () =>
+      save(
+        "\ufeff" +
+          d3
+            .dsvFormat(";")
+            .format(visible.filter((a) => !city || a.Ort === city)),
+        "akteure.csv",
+        "text/csv",
+      );
+    document.querySelector("#export").onclick = () => {
+      const s = svg.node().cloneNode(true);
+      s.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      save(
+        new XMLSerializer().serializeToString(s),
+        "physical-ai.svg",
+        "image/svg+xml",
+      );
+    };
+    render();
+    (async () => {
+      try {
+        const t = await d3.json(
+          "https://unpkg.com/swiss-maps@4/2021/ch-combined.json",
+        );
+        for (const [key, fill, stroke, width] of [
+          ["country", "#e3ebeb", "#536b77", 1.4],
+          ["municipalities", "#e3ebeb", "#b9c8cd", 0.35],
+          ["cantons", "none", "#84969f", 0.8],
+          ["lakes", "#a9cddd", "#8fb9cd", 0.4],
+        ]) {
+          if (!t.objects[key]) continue;
+          const f = topojson.feature(t, t.objects[key]);
+          base
+            .append("path")
+            .datum(f)
+            .attr("d", path)
+            .attr("fill", fill)
+            .attr("stroke", stroke)
+            .attr("stroke-width", width)
+            .attr("vector-effect", "non-scaling-stroke");
+        }
+        document.querySelector("#status").textContent =
+          "BFS GEOSTAT · Gemeindegrenzen 2021 · Ortszentren geschätzt";
+      } catch (e) {
+        document.querySelector("#status").textContent =
+          "Geometrien konnten nicht geladen werden – nur Ortspositionen sichtbar.";
+      }
+    })();
+  </script>
+</html>
