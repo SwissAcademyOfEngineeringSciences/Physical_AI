@@ -165,6 +165,35 @@
         min-height: 420px;
       }
     }
+  
+    /* Responsive viewport layout: only the actor list scrolls. */
+    html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+    header, #legend, footer { flex: 0 0 auto; }
+    main { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+    #map { min-height: 0; min-width: 0; }
+    #map > svg { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; }
+    aside { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    aside > :not(#list) { flex-shrink: 0; }
+    #list { flex: 1 1 0; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; }
+    #tip { max-width: calc(100% - 16px); max-height: calc(100% - 55px); overflow: auto; overscroll-behavior: contain; }
+    @media (max-width: 780px) {
+      header { padding: 10px 12px 5px; }
+      h1 { font-size: 19px; }
+      #legend { padding: 6px 12px; flex-wrap: nowrap; overflow-x: auto; }
+      #legend button { flex: 0 0 auto; font-size: 12px; }
+      main { padding: 6px; gap: 6px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+      aside { padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); gap: 4px; }
+      #search, #canton { margin: 0; min-width: 0; }
+      #count { grid-column: 1 / -1; margin: 2px 0; font-size: 13px; }
+      #list { grid-column: 1 / -1; }
+      footer { padding: 2px 8px 5px; font-size: 10px; }
+    }
+    @media (max-height: 650px) and (min-width: 781px) {
+      header { padding: 8px 16px 4px; }
+      #legend { padding: 5px 16px; }
+      footer { padding: 2px 12px 5px; }
+    }
   </style>
   <header>
     <h1>Physical AI – Akteurslandschaft Schweiz</h1>
@@ -1356,6 +1385,7 @@
         if (pinned) show(pinned, true);
       });
     svg.call(zoom).on("dblclick.zoom", null);
+    new ResizeObserver(() => { if (pinned) show(pinned, true); }).observe(map);
     svg.on("click", () => {
       pinned = null;
       tip.hidden = true;
@@ -1383,7 +1413,7 @@
       const b = el?.getBoundingClientRect(),
         m = map.getBoundingClientRect();
       tip.style.left =
-        Math.max(5, Math.min(m.width - 270, b ? b.right - m.left + 8 : 20)) +
+        Math.max(5, Math.min(m.width - tip.offsetWidth - 8, b ? b.right - m.left + 8 : 20)) +
         "px";
       tip.style.top =
         Math.max(
@@ -1637,7 +1667,7 @@
             .attr("vector-effect", "non-scaling-stroke");
         }
         document.querySelector("#status").textContent =
-        "BFS GEOSTAT";
+          "BFS GEOSTAT";
       } catch (e) {
         document.querySelector("#status").textContent =
           "Geometrien konnten nicht geladen werden – nur Ortspositionen sichtbar.";
