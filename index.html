@@ -127,7 +127,12 @@
       z-index: 3;
       display: flex;
       gap: 5px;
+      right: 12px;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      pointer-events: none;
     }
+    #tools button { pointer-events: auto; }
     #status {
       position: absolute;
       bottom: 8px;
@@ -183,8 +188,10 @@
       #legend { padding: 6px 12px; flex-wrap: nowrap; overflow-x: auto; }
       #legend button { flex: 0 0 auto; font-size: 12px; }
       main { padding: 6px; gap: 6px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
-      aside { padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); gap: 4px; }
+      aside { padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 4px; }
       #search, #canton { margin: 0; min-width: 0; }
+      #tools { top: 6px; left: 6px; right: 6px; gap: 4px; }
+      #tools button { font-size: 11px; padding: 5px 7px; }
       #count { grid-column: 1 / -1; margin: 2px 0; font-size: 13px; }
       #list { grid-column: 1 / -1; }
       footer { padding: 2px 8px 5px; font-size: 10px; }
@@ -204,7 +211,9 @@
     <section id="map">
       <div id="tools">
         <button id="plus">+</button><button id="minus">−</button
-        ><button id="reset">Reset</button><button id="export">SVG</button>
+        ><button id="reset">Reset</button>
+        <button id="export">Auswahl als Bild herunterladen</button>
+        <button id="csv">Ausgewählte Daten herunterladen</button>
       </div>
       <svg
         id="svg"
@@ -219,8 +228,7 @@
         id="canton"
       >
         <option value="">Alle Kantone</option></select
-      ><button id="all">Alle Orte</button>
-      <button id="csv">CSV exportieren</button>
+      >
       <h3 id="count"></h3>
       <div id="list"></div>
     </aside>
@@ -1549,7 +1557,7 @@
       draw();
       const rows = visible.filter((a) => !city || a.Ort === city);
       document.querySelector("#count").textContent =
-        `${rows.length} Akteure${city ? " · " + city : ""} / ${visible.length} sichtbar`;
+        `${rows.length} Akteure${city ? " · " + city : ""}`;
       d3.select("#list")
         .selectAll("div.entry")
         .data(rows, (a) => a.Nr)
@@ -1592,12 +1600,6 @@
         city = null;
         render();
       });
-    document.querySelector("#all").onclick = () => {
-      city = null;
-      pinned = null;
-      tip.hidden = true;
-      render();
-    };
     document.querySelector("#plus").onclick = () =>
       svg.transition().call(zoom.scaleBy, 1.5);
     document.querySelector("#minus").onclick = () =>
